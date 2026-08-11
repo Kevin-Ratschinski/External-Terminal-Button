@@ -44,6 +44,15 @@ function getTerminalApp(): string {
   }
 }
 
+export function getSpawnArgs(platform: NodeJS.Platform, terminalApp: string, dir: string): string[] {
+  // Windows Terminal ignores the spawning process's working directory;
+  // the starting directory must be passed via -d (see microsoft/vscode#90734)
+  if (platform === "win32" && path.win32.basename(terminalApp, ".exe").toLowerCase() === "wt") {
+    return ["-d", dir];
+  }
+  return [];
+}
+
 function openTerminalAtDirectory(dir: string): void {
   const platform = process.platform;
   const terminalApp = getTerminalApp();
@@ -52,7 +61,7 @@ function openTerminalAtDirectory(dir: string): void {
   const child =
     platform === "darwin"
       ? spawn("open", ["-a", terminalApp, dir], { detached: true, stdio })
-      : spawn(terminalApp, [], { cwd: dir, detached: true, stdio });
+      : spawn(terminalApp, getSpawnArgs(platform, terminalApp, dir), { cwd: dir, detached: true, stdio });
 
   let stderr = "";
   child.stderr?.on("data", (chunk: Buffer) => {
