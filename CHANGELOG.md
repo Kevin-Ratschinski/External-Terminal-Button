@@ -4,6 +4,12 @@ All notable changes to the "External Terminal Button" extension will be document
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-08-11
+
+### Fixed
+
+- Windows Terminal (`wt.exe`) now opens in the target directory: the starting directory is passed explicitly via `-d` instead of relying on the process working directory, which Windows Terminal ignores
+
 ## [1.3.0] - 2026-08-11
 
 ### Added

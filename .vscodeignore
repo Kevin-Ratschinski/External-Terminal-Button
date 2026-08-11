@@ -4,6 +4,7 @@ src/**
 .gitignore
 .yarnrc
 vsc-extension-quickstart.md
+notes/**
 **/tsconfig.json
 **/eslint.config.mjs
 **/*.map
