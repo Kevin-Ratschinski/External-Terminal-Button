@@ -86,6 +86,20 @@ function getWorkspaceRoot(): string | undefined {
   return undefined;
 }
 
+function getEffectiveDirectory(): string | undefined {
+  return getTargetDirectory() ?? getWorkspaceRoot();
+}
+
+function buildTooltip(): vscode.MarkdownString {
+  const tooltip = new vscode.MarkdownString();
+  tooltip.appendMarkdown("**Open External Terminal**");
+  const dir = getEffectiveDirectory();
+  if (dir) {
+    tooltip.appendMarkdown(`\n\n\`${dir}\``);
+  }
+  return tooltip;
+}
+
 function getConfig(): vscode.WorkspaceConfiguration {
   return vscode.workspace.getConfiguration(CONFIG_SECTION);
 }
@@ -99,7 +113,7 @@ function createStatusBarItem(): vscode.StatusBarItem {
   const terminalItem = vscode.window.createStatusBarItem(alignment, priority);
   terminalItem.name = STATUS_BAR_NAME;
   terminalItem.text = text;
-  terminalItem.tooltip = "Open New External Terminal";
+  terminalItem.tooltip = buildTooltip();
   terminalItem.command = OPEN_EXTERNAL_TERMINAL_COMMAND;
 
   return terminalItem;
@@ -118,7 +132,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  context.subscriptions.push(openTerminalCommand, configListener, { dispose: () => terminalItem.dispose() });
+  const refreshTooltip = () => {
+    terminalItem.tooltip = buildTooltip();
+  };
+  const activeEditorListener = vscode.window.onDidChangeActiveTextEditor(refreshTooltip);
+  const workspaceFoldersListener = vscode.workspace.onDidChangeWorkspaceFolders(refreshTooltip);
+
+  context.subscriptions.push(openTerminalCommand, configListener, activeEditorListener, workspaceFoldersListener, { dispose: () => terminalItem.dispose() });
 }
 
 export function deactivate(): void {}
