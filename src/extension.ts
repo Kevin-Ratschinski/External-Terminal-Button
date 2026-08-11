@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
-import { spawn } from "child_process";
+import { spawn } from "node:child_process";
 
 const OPEN_EXTERNAL_TERMINAL_COMMAND = "externalTerminalButton.openExternalTerminal";
 const OPEN_NATIVE_CONSOLE_COMMAND = "workbench.action.terminal.openNativeConsole";
@@ -45,13 +45,15 @@ function openTerminalAtDirectory(dir: string): void {
   const platform = process.platform;
   const terminalApp = getTerminalApp();
 
-  if (platform === "darwin") {
-    const child = spawn("open", ["-a", terminalApp, dir], { detached: true, stdio: "ignore" });
-    child.unref();
-  } else {
-    const child = spawn(terminalApp, [], { cwd: dir, detached: true, stdio: "ignore" });
-    child.unref();
-  }
+  const child =
+    platform === "darwin"
+      ? spawn("open", ["-a", terminalApp, dir], { detached: true, stdio: "ignore" })
+      : spawn(terminalApp, [], { cwd: dir, detached: true, stdio: "ignore" });
+
+  child.on("error", (err) => {
+    vscode.window.showErrorMessage(`Failed to open terminal "${terminalApp}": ${err.message}`);
+  });
+  child.unref();
 }
 
 export async function openExternalTerminal(): Promise<void> {
@@ -116,7 +118,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  context.subscriptions.push(openTerminalCommand, terminalItem, configListener);
+  context.subscriptions.push(openTerminalCommand, configListener, { dispose: () => terminalItem.dispose() });
 }
 
 export function deactivate(): void {}
