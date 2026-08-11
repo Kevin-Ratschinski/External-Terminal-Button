@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, type StdioOptions } from "node:child_process";
 
 const OPEN_EXTERNAL_TERMINAL_COMMAND = "externalTerminalButton.openExternalTerminal";
 const OPEN_NATIVE_CONSOLE_COMMAND = "workbench.action.terminal.openNativeConsole";
@@ -21,9 +21,12 @@ function getTargetDirectory(): string | undefined {
   return undefined;
 }
 
+function getCustomTerminalApp(): string {
+  return getConfig().get<string>("terminalApp", "").trim();
+}
+
 function getTerminalApp(): string {
-  const config = getConfig();
-  const customTerminal = config.get<string>("terminalApp", "");
+  const customTerminal = getCustomTerminalApp();
 
   if (customTerminal) {
     return customTerminal;
@@ -44,21 +47,31 @@ function getTerminalApp(): string {
 function openTerminalAtDirectory(dir: string): void {
   const platform = process.platform;
   const terminalApp = getTerminalApp();
+  const stdio: StdioOptions = ["ignore", "ignore", "pipe"];
 
   const child =
     platform === "darwin"
-      ? spawn("open", ["-a", terminalApp, dir], { detached: true, stdio: "ignore" })
-      : spawn(terminalApp, [], { cwd: dir, detached: true, stdio: "ignore" });
+      ? spawn("open", ["-a", terminalApp, dir], { detached: true, stdio })
+      : spawn(terminalApp, [], { cwd: dir, detached: true, stdio });
 
+  let stderr = "";
+  child.stderr?.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
   child.on("error", (err) => {
     vscode.window.showErrorMessage(`Failed to open terminal "${terminalApp}": ${err.message}`);
+  });
+  child.on("exit", (code) => {
+    if (code) {
+      const detail = stderr.trim();
+      vscode.window.showErrorMessage(`Failed to open terminal "${terminalApp}" (exit code ${code})${detail ? `: ${detail}` : ""}`);
+    }
   });
   child.unref();
 }
 
 export async function openExternalTerminal(): Promise<void> {
-  const config = getConfig();
-  const customTerminal = config.get<string>("terminalApp", "");
+  const customTerminal = getCustomTerminalApp();
   const targetDir = getTargetDirectory();
 
   // Use custom terminal logic if a custom terminal is configured
@@ -95,7 +108,7 @@ function buildTooltip(): vscode.MarkdownString {
   tooltip.appendMarkdown("**Open External Terminal**");
   const dir = getEffectiveDirectory();
   if (dir) {
-    tooltip.appendMarkdown(`\n\n\`${dir}\``);
+    tooltip.appendMarkdown(`\n\n\`${dir.replace(/`/g, "\\`")}\``);
   }
   return tooltip;
 }
@@ -108,7 +121,8 @@ function createStatusBarItem(): vscode.StatusBarItem {
   const config = getConfig();
   const alignment = config.get<string>("alignment") === "right" ? vscode.StatusBarAlignment.Right : vscode.StatusBarAlignment.Left;
   const priority = config.get<number>("priority", 0);
-  const text = config.get<string>("text", "$(terminal) Ext Terminal");
+  const configuredText = config.get<string>("text", "$(terminal) Ext Terminal");
+  const text = configuredText.trim() ? configuredText : "$(terminal) Ext Terminal";
 
   const terminalItem = vscode.window.createStatusBarItem(alignment, priority);
   terminalItem.name = STATUS_BAR_NAME;
