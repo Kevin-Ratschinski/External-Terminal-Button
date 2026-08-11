@@ -4,6 +4,18 @@ All notable changes to the "External Terminal Button" extension will be document
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-08-11
+
+### Added
+
+- Status bar tooltip shows the directory the terminal will open in and updates when the active file or workspace folders change
+
+### Fixed
+
+- Whitespace-only `terminalApp` setting is now treated as unset instead of failing with ENOENT
+- Failures of the spawned terminal process (e.g., unknown application on macOS) now surface an error message instead of failing silently
+- Empty `text` setting falls back to the default instead of rendering an invisible status bar button
+
 ## [1.2.0] - 2026-03-28
 
 ### Added

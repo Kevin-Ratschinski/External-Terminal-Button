@@ -6,6 +6,7 @@ Adds a button to the VS Code status bar that opens an external terminal window a
 
 - One-click access to an external terminal from the status bar
 - Configurable button text, alignment, and position
+- Tooltip shows the directory the terminal will open in
 - Works on macOS, Windows, and Linux
 
 ## Extension Settings
