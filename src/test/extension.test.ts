@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import * as vscode from "vscode";
+import { getSpawnArgs } from "../extension";
 
 suite("Extension Test Suite", () => {
   test("Extension should be present", () => {
@@ -25,5 +26,18 @@ suite("Extension Test Suite", () => {
     assert.strictEqual(config.get("priority"), 0);
     assert.strictEqual(config.get("text"), "$(terminal) Ext Terminal");
     assert.strictEqual(config.get("openInFileDirectory"), false);
+  });
+
+  test("getSpawnArgs passes -d for Windows Terminal on Windows", () => {
+    assert.deepStrictEqual(getSpawnArgs("win32", "wt.exe", "C:\\repo"), ["-d", "C:\\repo"]);
+    assert.deepStrictEqual(getSpawnArgs("win32", "wt", "C:\\repo"), ["-d", "C:\\repo"]);
+    assert.deepStrictEqual(getSpawnArgs("win32", "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe", "C:\\repo"), ["-d", "C:\\repo"]);
+  });
+
+  test("getSpawnArgs returns no args for other terminals and platforms", () => {
+    assert.deepStrictEqual(getSpawnArgs("win32", "C:\\Windows\\System32\\cmd.exe", "C:\\repo"), []);
+    assert.deepStrictEqual(getSpawnArgs("win32", "C:\\Program Files\\Git\\git-bash.exe", "C:\\repo"), []);
+    assert.deepStrictEqual(getSpawnArgs("darwin", "wt.exe", "/repo"), []);
+    assert.deepStrictEqual(getSpawnArgs("linux", "wt", "/repo"), []);
   });
 });
