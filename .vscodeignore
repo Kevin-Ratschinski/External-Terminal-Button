@@ -10,3 +10,6 @@ notes/**
 **/*.map
 **/*.ts
 **/.vscode-test.*
+
+out/test/**
+build/**
