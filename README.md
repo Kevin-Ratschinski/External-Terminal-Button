@@ -1,6 +1,6 @@
 # External Terminal Button
 
-Adds a button to the VS Code status bar that opens an external terminal window at the current workspace folder.
+Open an external terminal from the VS Code status bar or by right-clicking a file or folder in the Explorer.
 
 ## Features
 
@@ -26,7 +26,7 @@ This extension contributes the following settings:
 
 Right-click a local folder in the Explorer and select **Open in External Terminal** to open your configured terminal there. Right-click a file to open its parent directory. The Explorer selection takes precedence over the active editor and `openInFileDirectory`.
 
-After installation, a **$(terminal) Ext Terminal** button appears in the status bar. Click it to open your system's default terminal application at the workspace root.
+Click **Ext Terminal** in the status bar to open a terminal at the workspace root. The extension uses VS Code’s external terminal settings unless you specify an application in `externalTerminalButton.terminalApp`.
 
 In a workspace with multiple folders, the button uses the workspace folder containing the active file. If no folder matches, you can choose one when you click the button. Enable `openInFileDirectory` to use the active local file’s parent directory instead, even outside a workspace.
 

@@ -4,9 +4,15 @@ All notable changes to the "External Terminal Button" extension will be document
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-17
+
 ### Added
 
 - Open the configured external terminal from the Explorer context menu for local folders and files.
+
+### Changed
+
+- Updated the extension icon with a blue arrow to indicate that the terminal opens in a separate window.
 
 ### Fixed
 
