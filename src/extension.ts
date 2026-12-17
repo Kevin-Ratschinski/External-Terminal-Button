@@ -1,37 +1,57 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
-import { spawn, type StdioOptions } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 
 const OPEN_EXTERNAL_TERMINAL_COMMAND = "externalTerminalButton.openExternalTerminal";
 const OPEN_NATIVE_CONSOLE_COMMAND = "workbench.action.terminal.openNativeConsole";
 const STATUS_BAR_NAME = "Open External Terminal";
 const CONFIG_SECTION = "externalTerminalButton";
 
-function getTargetDirectory(): string | undefined {
+type TerminalTarget =
+  | { kind: "native"; dir?: string }
+  | { kind: "directory"; dir: string; app: string }
+  | { kind: "pick"; app: string }
+  | { kind: "warning"; message: string };
+
+export function resolveTarget(
+  terminalApp: string,
+  openInFileDirectory: boolean,
+  file: vscode.Uri | undefined,
+  folders: readonly vscode.WorkspaceFolder[],
+  activeFolder: vscode.WorkspaceFolder | undefined,
+): TerminalTarget {
+  const app = terminalApp.trim();
+  if (openInFileDirectory && file?.scheme === "file") {
+    return { kind: "directory", dir: path.dirname(file.fsPath), app };
+  }
+  if (!folders.length) {
+    return app ? { kind: "warning", message: "No workspace folder open" } : { kind: "native" };
+  }
+  const folder = folders.length === 1 ? folders[0] : activeFolder;
+  if (!folder || (!app && folders.length > 1 && folder.uri.scheme !== "file")) {
+    return { kind: "pick", app };
+  }
+  if (folder.uri.scheme !== "file") {
+    return app ? { kind: "warning", message: "Custom terminals require a local workspace folder" } : { kind: "native" };
+  }
+  const dir = folder.uri.fsPath;
+  // The native command always prompts in multi-root workspaces.
+  return !app && folders.length === 1 ? { kind: "native", dir } : { kind: "directory", dir, app };
+}
+
+function getTarget(): TerminalTarget {
   const config = getConfig();
-  const openInFileDirectory = config.get<boolean>("openInFileDirectory", false);
-
-  if (openInFileDirectory) {
-    const activeEditor = vscode.window.activeTextEditor;
-    if (activeEditor && activeEditor.document.uri.scheme === "file") {
-      return path.dirname(activeEditor.document.uri.fsPath);
-    }
-  }
-
-  return undefined;
+  const file = vscode.window.activeTextEditor?.document.uri;
+  return resolveTarget(
+    config.get<string>("terminalApp", ""),
+    config.get<boolean>("openInFileDirectory", false),
+    file,
+    vscode.workspace.workspaceFolders ?? [],
+    file && vscode.workspace.getWorkspaceFolder(file),
+  );
 }
 
-function getCustomTerminalApp(): string {
-  return getConfig().get<string>("terminalApp", "").trim();
-}
-
-function getTerminalApp(): string {
-  const customTerminal = getCustomTerminalApp();
-
-  if (customTerminal) {
-    return customTerminal;
-  }
-
+function getDefaultTerminalApp(): string {
   const platform = process.platform;
   const externalConfig = vscode.workspace.getConfiguration("terminal.external");
 
@@ -47,77 +67,96 @@ function getTerminalApp(): string {
 export function getSpawnArgs(platform: NodeJS.Platform, terminalApp: string, dir: string): string[] {
   // Windows Terminal ignores the spawning process's working directory;
   // the starting directory must be passed via -d (see microsoft/vscode#90734)
-  if (platform === "win32" && path.win32.basename(terminalApp, ".exe").toLowerCase() === "wt") {
+  if (platform === "win32" && path.win32.basename(terminalApp.toLowerCase(), ".exe") === "wt") {
     return ["-d", dir];
   }
   return [];
 }
 
-function openTerminalAtDirectory(dir: string): void {
-  const platform = process.platform;
-  const terminalApp = getTerminalApp();
-  const stdio: StdioOptions = ["ignore", "ignore", "pipe"];
-
-  const child =
-    platform === "darwin"
-      ? spawn("open", ["-a", terminalApp, dir], { detached: true, stdio })
-      : spawn(terminalApp, getSpawnArgs(platform, terminalApp, dir), { cwd: dir, detached: true, stdio });
-
+export function monitorLaunch(child: ChildProcess, launcher: boolean, report: (message: string) => void): void {
   let stderr = "";
-  child.stderr?.on("data", (chunk: Buffer) => {
-    stderr += chunk.toString();
+  let failed = false;
+  child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr = (stderr + chunk).slice(-4096);
   });
-  child.on("error", (err) => {
-    vscode.window.showErrorMessage(`Failed to open terminal "${terminalApp}": ${err.message}`);
+  child.once("error", (err) => {
+    failed = true;
+    report(err.message);
   });
-  child.on("exit", (code) => {
-    if (code) {
+  const onClose = (code: number | null) => {
+    if (!failed && code) {
       const detail = stderr.trim();
-      vscode.window.showErrorMessage(`Failed to open terminal "${terminalApp}" (exit code ${code})${detail ? `: ${detail}` : ""}`);
+      report(`exit code ${code}${detail ? `: ${detail}` : ""}`);
     }
-  });
+  };
+  child.once("close", onClose);
+  if (!launcher) {
+    // A terminal session may exit with a non-zero status long after startup.
+    setTimeout(() => child.off("close", onClose), 5000).unref();
+  }
   child.unref();
 }
 
-export async function openExternalTerminal(): Promise<void> {
-  const customTerminal = getCustomTerminalApp();
-  const targetDir = getTargetDirectory();
+function openTerminalAtDirectory(dir: string, app: string): void {
+  const terminalApp = app || getDefaultTerminalApp();
+  const report = (message: string) => {
+    vscode.window.showErrorMessage(`Failed to open terminal "${terminalApp}": ${message}`);
+  };
+  try {
+    const launcher = process.platform === "darwin";
+    const child = launcher
+      ? spawn("open", ["-a", terminalApp, dir], { detached: true, stdio: ["ignore", "ignore", "pipe"] })
+      : spawn(terminalApp, getSpawnArgs(process.platform, terminalApp, dir), { cwd: dir, detached: true, stdio: "ignore" });
+    monitorLaunch(child, launcher, report);
+  } catch (error) {
+    report(error instanceof Error ? error.message : String(error));
+  }
+}
 
-  // Use custom terminal logic if a custom terminal is configured
-  if (customTerminal) {
-    const dir = targetDir ?? getWorkspaceRoot();
-    if (dir) {
-      openTerminalAtDirectory(dir);
-    } else {
-      vscode.window.showWarningMessage("No workspace folder open");
+const actions = {
+  pick: () => vscode.window.showWorkspaceFolderPick({ placeHolder: "Choose a folder for the external terminal" }),
+  native: () => vscode.commands.executeCommand<void>(OPEN_NATIVE_CONSOLE_COMMAND),
+  open: openTerminalAtDirectory,
+  warn: (message: string) => { vscode.window.showWarningMessage(message); },
+};
+
+export async function executeTarget(target: TerminalTarget, api = actions): Promise<void> {
+  if (target.kind === "pick") {
+    if (!target.app) {
+      await api.native();
+      return;
     }
-  } else if (targetDir) {
-    // Use custom directory with VS Code's default terminal settings
-    openTerminalAtDirectory(targetDir);
+    const folder = await api.pick();
+    if (!folder) {
+      return;
+    }
+    if (folder.uri.scheme !== "file") {
+      api.warn("Choose a local workspace folder for the external terminal");
+      return;
+    }
+    api.open(folder.uri.fsPath, target.app);
+  } else if (target.kind === "native") {
+    await api.native();
+  } else if (target.kind === "warning") {
+    api.warn(target.message);
   } else {
-    // Fallback to VS Code's native command
-    await vscode.commands.executeCommand(OPEN_NATIVE_CONSOLE_COMMAND);
+    api.open(target.dir, target.app);
   }
 }
 
-function getWorkspaceRoot(): string | undefined {
-  const workspaceFolders = vscode.workspace.workspaceFolders;
-  if (workspaceFolders && workspaceFolders.length > 0) {
-    return workspaceFolders[0].uri.fsPath;
-  }
-  return undefined;
+export async function openExternalTerminal(): Promise<void> {
+  await executeTarget(getTarget());
 }
 
-function getEffectiveDirectory(): string | undefined {
-  return getTargetDirectory() ?? getWorkspaceRoot();
-}
-
-function buildTooltip(): vscode.MarkdownString {
+export function buildTooltip(target = getTarget()): vscode.MarkdownString {
   const tooltip = new vscode.MarkdownString();
   tooltip.appendMarkdown("**Open External Terminal**");
-  const dir = getEffectiveDirectory();
-  if (dir) {
-    tooltip.appendMarkdown(`\n\n\`${dir.replace(/`/g, "\\`")}\``);
+  if (target.kind === "pick") {
+    tooltip.appendMarkdown("\n\nChoose a workspace folder…");
+  } else if (target.kind === "warning") {
+    tooltip.appendMarkdown("\n\n").appendText(target.message);
+  } else if (target.dir) {
+    tooltip.appendMarkdown("\n\n").appendText(target.dir);
   }
   return tooltip;
 }
