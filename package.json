@@ -26,8 +26,27 @@
         "command": "externalTerminalButton.openExternalTerminal",
         "title": "Open External Terminal",
         "category": "Terminal"
+      },
+      {
+        "command": "externalTerminalButton.openFromExplorer",
+        "title": "Open in External Terminal"
       }
     ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "externalTerminalButton.openFromExplorer",
+          "when": "resourceScheme == file",
+          "group": "navigation@31"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "externalTerminalButton.openFromExplorer",
+          "when": "false"
+        }
+      ]
+    },
     "configuration": {
       "title": "External Terminal Button",
       "properties": {

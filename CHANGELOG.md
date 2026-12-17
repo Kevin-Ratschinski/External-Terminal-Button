@@ -4,6 +4,10 @@ All notable changes to the "External Terminal Button" extension will be document
 
 ## [Unreleased]
 
+### Added
+
+- Open the configured external terminal from the Explorer context menu for local folders and files.
+
 ### Fixed
 
 - Recognize Windows Terminal regardless of filename casing.

@@ -2,7 +2,7 @@ import * as assert from "assert";
 import * as vscode from "vscode";
 import { ChildProcess } from "node:child_process";
 import { PassThrough } from "node:stream";
-import { buildTooltip, executeTarget, getSpawnArgs, monitorLaunch, resolveTarget } from "../extension";
+import { buildTooltip, executeTarget, getSpawnArgs, monitorLaunch, resolveExplorerTarget, resolveTarget } from "../extension";
 
 suite("Extension Test Suite", () => {
   test("Extension should be present", () => {
@@ -12,6 +12,7 @@ suite("Extension Test Suite", () => {
 
   test("Command should be registered", async () => {
     const commands = await vscode.commands.getCommands(true);
+    assert.ok(commands.includes("externalTerminalButton.openFromExplorer"));
     assert.ok(commands.includes("externalTerminalButton.openExternalTerminal"), "Command externalTerminalButton.openExternalTerminal should be registered");
   });
 
@@ -63,6 +64,27 @@ suite("Terminal targets", () => {
       warn: () => { calls.push("warn"); },
     };
   }
+
+  test("Explorer opens the selected folder with the custom terminal", async () => {
+    const api = capture();
+    await executeTarget(await resolveExplorerTarget(vscode.Uri.file(__dirname), "  app  "), api);
+    assert.deepStrictEqual(api.calls, [`open ${vscode.Uri.file(__dirname).fsPath}:app`]);
+  });
+
+  test("Explorer opens a file's parent with the default terminal", async () => {
+    const api = capture();
+    await executeTarget(await resolveExplorerTarget(vscode.Uri.file(__filename), ""), api);
+    assert.deepStrictEqual(api.calls, [`open ${vscode.Uri.file(__dirname).fsPath}:`]);
+  });
+
+  test("Invalid Explorer selections do not launch a terminal", async () => {
+    const missing = vscode.Uri.joinPath(vscode.Uri.file(__dirname), "missing-file-for-test");
+    for (const resource of [undefined, missing, vscode.Uri.parse("vscode-remote://example/project")]) {
+      const api = capture();
+      await executeTarget(await resolveExplorerTarget(resource, "app"), api);
+      assert.deepStrictEqual(api.calls, ["warn"]);
+    }
+  });
 
   test("Active workspace root matches tooltip for default and custom terminals", async () => {
     for (const app of ["", "  wt.exe  "]) {

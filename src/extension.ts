@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 
 const OPEN_EXTERNAL_TERMINAL_COMMAND = "externalTerminalButton.openExternalTerminal";
+const OPEN_FROM_EXPLORER_COMMAND = "externalTerminalButton.openFromExplorer";
 const OPEN_NATIVE_CONSOLE_COMMAND = "workbench.action.terminal.openNativeConsole";
 const STATUS_BAR_NAME = "Open External Terminal";
 const CONFIG_SECTION = "externalTerminalButton";
@@ -148,6 +149,19 @@ export async function openExternalTerminal(): Promise<void> {
   await executeTarget(getTarget());
 }
 
+export async function resolveExplorerTarget(resource: vscode.Uri | undefined, terminalApp: string): Promise<TerminalTarget> {
+  if (resource?.scheme !== "file") {
+    return { kind: "warning", message: "Select a local file or folder in the Explorer" };
+  }
+  try {
+    const { type } = await vscode.workspace.fs.stat(resource);
+    const dir = (type & vscode.FileType.Directory) ? resource.fsPath : path.dirname(resource.fsPath);
+    return { kind: "directory", dir, app: terminalApp.trim() };
+  } catch {
+    return { kind: "warning", message: `Cannot access the selected path: ${resource.fsPath}` };
+  }
+}
+
 export function buildTooltip(target = getTarget()): vscode.MarkdownString {
   const tooltip = new vscode.MarkdownString();
   tooltip.appendMarkdown("**Open External Terminal**");
@@ -183,6 +197,10 @@ function createStatusBarItem(): vscode.StatusBarItem {
 
 export function activate(context: vscode.ExtensionContext): void {
   const openTerminalCommand = vscode.commands.registerCommand(OPEN_EXTERNAL_TERMINAL_COMMAND, openExternalTerminal);
+  const explorerCommand = vscode.commands.registerCommand(OPEN_FROM_EXPLORER_COMMAND, async (resource?: vscode.Uri) => {
+    const app = getConfig().get<string>("terminalApp", "");
+    await executeTarget(await resolveExplorerTarget(resource, app));
+  });
   let terminalItem = createStatusBarItem();
   terminalItem.show();
 
@@ -200,7 +218,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const activeEditorListener = vscode.window.onDidChangeActiveTextEditor(refreshTooltip);
   const workspaceFoldersListener = vscode.workspace.onDidChangeWorkspaceFolders(refreshTooltip);
 
-  context.subscriptions.push(openTerminalCommand, configListener, activeEditorListener, workspaceFoldersListener, { dispose: () => terminalItem.dispose() });
+  context.subscriptions.push(openTerminalCommand, explorerCommand, configListener, activeEditorListener, workspaceFoldersListener, {
+    dispose: () => terminalItem.dispose(),
+  });
 }
 
 export function deactivate(): void {}

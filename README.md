@@ -5,6 +5,7 @@ Adds a button to the VS Code status bar that opens an external terminal window a
 ## Features
 
 - One-click access to an external terminal from the status bar
+- Open a terminal from the Explorer context menu
 - Configurable button text, alignment, and position
 - Tooltip shows the directory the terminal will open in
 - Works on macOS, Windows, and Linux
@@ -22,6 +23,8 @@ This extension contributes the following settings:
 | `externalTerminalButton.terminalApp`         | `""`                         | Custom terminal application (e.g., `Ghostty`, `iTerm`, `Warp`, `wt.exe`)                         |
 
 ## Usage
+
+Right-click a local folder in the Explorer and select **Open in External Terminal** to open your configured terminal there. Right-click a file to open its parent directory. The Explorer selection takes precedence over the active editor and `openInFileDirectory`.
 
 After installation, a **$(terminal) Ext Terminal** button appears in the status bar. Click it to open your system's default terminal application at the workspace root.
 
