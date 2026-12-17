@@ -25,6 +25,10 @@ This extension contributes the following settings:
 
 After installation, a **$(terminal) Ext Terminal** button appears in the status bar. Click it to open your system's default terminal application at the workspace root.
 
+In a workspace with multiple folders, the button uses the workspace folder containing the active file. If no folder matches, you can choose one when you click the button. Enable `openInFileDirectory` to use the active local file’s parent directory instead, even outside a workspace.
+
+Custom terminals require a local folder. For remote workspaces, leave `terminalApp` empty to use VS Code’s native external terminal command.
+
 ## License
 
 [MIT](LICENSE)

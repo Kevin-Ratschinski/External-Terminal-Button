@@ -4,6 +4,14 @@ All notable changes to the "External Terminal Button" extension will be document
 
 ## [Unreleased]
 
+### Fixed
+
+- Recognize Windows Terminal regardless of filename casing.
+- Use the active file’s workspace folder in multi-root workspaces and indicate folder selection in the tooltip when needed.
+- Avoid passing remote workspace paths to custom terminals.
+- Limit macOS launcher diagnostics and detach Windows and Linux terminals without keeping output pipes open.
+- Exclude compiled tests and build artifacts from the extension package.
+
 ## [1.3.1] - 2026-08-11
 
 ### Fixed
